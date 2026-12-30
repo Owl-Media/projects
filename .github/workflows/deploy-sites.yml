@@ -62,7 +62,7 @@ jobs:
           for app in "owl-media.co.uk x0wo80okwowcockccwo0ocw8" "richhowell.com prj26yoimnyouajoklrnkjrh"; do
             read -r site uuid <<<"$app"
             echo "::group::$site"
-            if ! curl --fail-with-body --silent --show-error --connect-timeout 20 --max-time 60 \
+            if ! curl --request POST --fail-with-body --silent --show-error --connect-timeout 20 --max-time 60 \
               --header "Authorization: Bearer $COOLIFY_TOKEN" \
               "$COOLIFY_URL/api/v1/deploy?uuid=$uuid&force=true"; then
               echo "::error::Could not start the $site deployment"
