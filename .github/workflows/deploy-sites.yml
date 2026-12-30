@@ -3,9 +3,14 @@ name: Deploy sites
 # Every change to main rebuilds owl-media.co.uk and richhowell.com, which pull
 # the latest projects at build time.
 #
-# Needs two repository secrets:
-#   COOLIFY_URL    e.g. https://coolify.example.com (no trailing slash)
-#   COOLIFY_TOKEN  a Coolify API token with the "deploy" ability
+# Coolify is only reachable over Tailscale, so the job joins the tailnet as a
+# short-lived, ephemeral node tagged tag:ci before calling the Coolify API.
+#
+# Repository secrets:
+#   TS_OAUTH_CLIENT_ID  Tailscale OAuth client (Auth Keys: write, tag:ci)
+#   TS_OAUTH_SECRET     its secret
+#   COOLIFY_URL         e.g. http://100.79.196.36:8000 (no trailing slash)
+#   COOLIFY_TOKEN       a Coolify API token with the "deploy" permission
 
 on:
   push:
@@ -35,24 +40,35 @@ jobs:
   deploy:
     needs: validate
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - site: owl-media.co.uk
-            uuid: x0wo80okwowcockccwo0ocw8
-          - site: richhowell.com
-            uuid: prj26yoimnyouajoklrnkjrh
+    timeout-minutes: 10
     steps:
-      - name: Deploy ${{ matrix.site }}
+      - name: Join the tailnet
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          hostname: github-projects-deploy
+
+      - name: Deploy owl-media.co.uk and richhowell.com
         env:
           COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
           COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          failed=0
           # force=true skips the Docker build cache, so the build fetches the new projects
           # even though the site's own code has not changed.
-          curl --fail-with-body --silent --show-error \
-            --header "Authorization: Bearer $COOLIFY_TOKEN" \
-            "$COOLIFY_URL/api/v1/deploy?uuid=${{ matrix.uuid }}&force=true"
+          for app in "owl-media.co.uk x0wo80okwowcockccwo0ocw8" "richhowell.com prj26yoimnyouajoklrnkjrh"; do
+            read -r site uuid <<<"$app"
+            echo "::group::$site"
+            if ! curl --fail-with-body --silent --show-error --connect-timeout 20 --max-time 60 \
+              --header "Authorization: Bearer $COOLIFY_TOKEN" \
+              "$COOLIFY_URL/api/v1/deploy?uuid=$uuid&force=true"; then
+              echo "::error::Could not start the $site deployment"
+              failed=1
+            fi
+            echo
+            echo "::endgroup::"
+          done
+          exit $failed

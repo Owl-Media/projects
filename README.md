@@ -77,4 +77,10 @@ PROJECTS_DIR=../projects npm run dev
 
 ## Deploy secrets
 
-`deploy-sites.yml` needs the repository secrets `COOLIFY_URL` and `COOLIFY_TOKEN`, a Coolify API token with the deploy ability.
+Coolify is only reachable over Tailscale, so [`deploy-sites.yml`](.github/workflows/deploy-sites.yml) joins the tailnet as an ephemeral node tagged `tag:ci` and then calls the Coolify API. It needs these repository secrets:
+
+| Secret | Value |
+| --- | --- |
+| `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET` | A Tailscale OAuth client with the Auth Keys (write) scope and tag `tag:ci` |
+| `COOLIFY_URL` | Coolify's address on the tailnet, e.g. `http://100.79.196.36:8000` |
+| `COOLIFY_TOKEN` | A Coolify API token with the deploy permission |
