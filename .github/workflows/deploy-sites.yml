@@ -1,0 +1,58 @@
+name: Deploy sites
+
+# Every change to main rebuilds owl-media.co.uk and richhowell.com, which pull
+# the latest projects at build time.
+#
+# Needs two repository secrets:
+#   COOLIFY_URL    e.g. https://coolify.example.com (no trailing slash)
+#   COOLIFY_TOKEN  a Coolify API token with the "deploy" ability
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-sites
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npm run validate
+
+  deploy:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - site: owl-media.co.uk
+            uuid: x0wo80okwowcockccwo0ocw8
+          - site: richhowell.com
+            uuid: prj26yoimnyouajoklrnkjrh
+    steps:
+      - name: Deploy ${{ matrix.site }}
+        env:
+          COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: |
+          set -euo pipefail
+          # force=true skips the Docker build cache, so the build fetches the new projects
+          # even though the site's own code has not changed.
+          curl --fail-with-body --silent --show-error \
+            --header "Authorization: Bearer $COOLIFY_TOKEN" \
+            "$COOLIFY_URL/api/v1/deploy?uuid=${{ matrix.uuid }}&force=true"
